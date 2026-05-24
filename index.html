@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>簡易方程：四大天王分類卡</title>
+    <style>
+        :root {
+            --green: #2ecc71; --red: #e74c3c;
+            --purple: #9b59b6; --blue: #3498db;
+            --dark: #2c3e50;
+        }
+        body {
+            font-family: 'PingFang HK', 'Microsoft JhengHei', sans-serif;
+            background-color: #f0f3f5;
+            margin: 0; display: flex; flex-direction: column; align-items: center;
+            touch-action: manipulation; overflow: hidden;
+        }
+        #header { text-align: center; padding: 10px; color: var(--dark); }
+        
+        /* 分類桶區域 */
+        #drop-zone {
+            display: grid; grid-template-columns: repeat(2, 1fr);
+            gap: 15px; width: 95%; max-width: 800px; padding: 10px;
+        }
+        .bucket {
+            height: 150px; border: 4px dashed #bdc3c7; border-radius: 15px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            font-size: 1.2rem; font-weight: bold; transition: all 0.3s; background: white;
+        }
+        .bucket i { font-size: 2.5rem; margin-bottom: 5px; }
+        .bucket[data-type="plus"] { color: var(--green); border-color: var(--green); }
+        .bucket[data-type="minus"] { color: var(--red); border-color: var(--red); }
+        .bucket[data-type="times"] { color: var(--purple); border-color: var(--purple); }
+        .bucket[data-type="divide"] { color: var(--blue); border-color: var(--blue); }
+        .hover { transform: scale(1.05); background: #f9f9f9; }
+
+        /* 卡片區域 */
+        #card-container {
+            margin-top: 30px; height: 120px; width: 100%;
+            display: flex; justify-content: center; align-items: center;
+        }
+        .card {
+            padding: 20px 40px; background: white; border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2); font-size: 1.8rem;
+            cursor: grab; border: 2px solid var(--dark); touch-action: none;
+            user-select: none;
+        }
+        #score-board { margin: 15px; font-size: 1.2rem; font-weight: bold; color: var(--dark); }
+        .message { position: fixed; top: 20%; font-size: 2rem; font-weight: bold; pointer-events: none; opacity: 0; transition: 0.5s; }
+    </style>
+</head>
+<body>
+
+<div id="header">
+    <h1>🚀 簡易方程：四大天王分類</h1>
+    <p>拖動關鍵詞到正確的運算桶中！</p>
+</div>
+
+<div id="score-board">得分: <span id="score">0</span> / 15</div>
+
+<div id="drop-zone">
+    <div class="bucket" data-type="plus"><i>＋</i>增加 / 合併</div>
+    <div class="bucket" data-type="minus"><i>－</i>減少 / 比較</div>
+    <div class="bucket" data-type="times"><i>×</i>倍數關係</div>
+    <div class="bucket" data-type="divide"><i>÷</i>均分 / 分組</div>
+</div>
+
+<div id="card-container">
+    </div>
+
+<div id="msg" class="message"></div>
+
+<script>
+    const data = [
+        { text: "共", type: "plus" }, { text: "總共", type: "plus" }, { text: "增加", type: "plus" },
+        { text: "餘下", type: "minus" }, { text: "相差", type: "minus" }, { text: "便宜了", type: "minus" },
+        { text: "倍", type: "times" }, { text: "雙倍", type: "times" }, { text: "是...的幾倍", type: "times" },
+        { text: "平分", type: "divide" }, { text: "平均分成", type: "divide" }, { text: "每份", type: "divide" },
+        { text: "合共", type: "plus" }, { text: "剩下", type: "minus" }, { text: "分給", type: "divide" }
+    ];
+
+    let score = 0;
+    let currentCardIndex = 0;
+    const scoreEl = document.getElementById('score');
+    const container = document.getElementById('card-container');
+    const msgEl = document.getElementById('msg');
+
+    function shuffle(array) { array.sort(() => Math.random() - 0.5); }
+    shuffle(data);
+
+    function createCard() {
+        if (currentCardIndex >= data.length) {
+            container.innerHTML = "<h2>🎉 太棒了！任務完成！</h2>";
+            return;
+        }
+        const item = data[currentCardIndex];
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerText = item.text;
+        card.setAttribute('draggable', 'true');
+        card.dataset.type = item.type;
+        
+        // 桌面端拖拽
+        card.ondragstart = (e) => e.dataTransfer.setData('text', item.type);
+        
+        // iPad 觸控支持
+        let startX, startY;
+        card.ontouchstart = (e) => {
+            const touch = e.touches[0];
+            startX = touch.clientX; startY = touch.clientY;
+        };
+        card.ontouchend = (e) => {
+            const touch = e.changedTouches[0];
+            const dropEl = document.elementFromPoint(touch.clientX, touch.clientY);
+            const bucket = dropEl?.closest('.bucket');
+            if (bucket) checkAnswer(item.type, bucket.dataset.type);
+        };
+
+        container.innerHTML = '';
+        container.appendChild(card);
+    }
+
+    document.querySelectorAll('.bucket').forEach(bucket => {
+        bucket.ondragover = (e) => { e.preventDefault(); bucket.classList.add('hover'); };
+        bucket.ondragleave = () => bucket.classList.remove('hover');
+        bucket.ondrop = (e) => {
+            e.preventDefault();
+            bucket.classList.remove('hover');
+            const draggedType = e.dataTransfer.getData('text');
+            checkAnswer(draggedType, bucket.dataset.type);
+        };
+    });
+
+    function checkAnswer(dragged, target) {
+        if (dragged === target) {
+            showMessage("✅ 正確！", "#2ecc71");
+            score++;
+            scoreEl.innerText = score;
+            currentCardIndex++;
+            createCard();
+        } else {
+            showMessage("❌ 再試試看！", "#e74c3c");
+        }
+    }
+
+    function showMessage(txt, color) {
+        msgEl.innerText = txt; msgEl.style.color = color;
+        msgEl.style.opacity = 1;
+        setTimeout(() => msgEl.style.opacity = 0, 800);
+    }
+
+    createCard();
+</script>
+
+</body>
+</html>
